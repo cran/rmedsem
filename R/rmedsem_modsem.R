@@ -1,63 +1,26 @@
-#' Mediation Analysis for Modsem Models
-#'
-#' @param mod A fitted SEM model (modsem).
-#' @param indep A string indicating the name of the independent variable in the model.
-#' @param med A string indicating the name of the mediator variable in the model.
-#' @param dep A string indicating the name of the dependent variable in the model.
-#' @param moderator A string indicating the name of the moderator variable in the model.
-#'
-#' @param standardized A boolean indicating whether the coefficients should be
-#' standardized. The default value is FALSE.
-#' @param approach either 'bk' or 'zlc' or both c("bk", "zlc") (default)
-#' @param mcreps An integer determining the number of monte-carlo samples.
-#' @param p.threshold A double giving the p-value for determining whether a path
-#'  is significant or not
-#' @param effect.size calculate different effect-sizes; one or more of "RIT", "RID"
-#' @param ci.two.tailed A double giving the confidence level for two-tailed confidence intervals (default 0.95)
-#' @param ... additional arguments (currently unused)
-#'
-#' @return A `rmedsem` structure containing the results from the analysis
+#' @rdname rmedsem
 #' @export
-#'
-#' @examples
-#' \donttest{
-#' if (requireNamespace("modsem", quietly = TRUE)) {
-#'   m <- "
-#'     OwnLook =~ smv_attr_face + smv_attr_body + smv_sexy
-#'     SelfEst =~ ses_satis + ses_qualities + ses_able_todo
-#'     MentWell =~ mwb_optimistic + mwb_useful + mwb_energy
-#'     smv =~ smv_kind + smv_caring + smv_understanding +
-#'       smv_make_laughh + smv_funny + smv_sociable
-#'     SelfEst ~ OwnLook + smv + smv:OwnLook
-#'     MentWell ~ OwnLook + SelfEst + smv + smv:OwnLook
-#'   "
-#'
-#'   est <- modsem::modsem(m, data = mchoice, method="lms")
-#'
-#'   # mediated moderation
-#'   rmedsem(indep="smv:OwnLook", dep="MentWell", med="SelfEst", mod=est)
-#'
-#'   # moderated mediation
-#'   rmedsem(indep="OwnLook", dep="MentWell", med="SelfEst", mod=est, moderator="smv")
-#' }
-#' }
-#'
 rmedsem.modsem <- function(mod, indep, med, dep,
                            approach=c("bk", "zlc"), p.threshold=0.05,
                            effect.size=c("RIT","RID","upsilon"),
-                           moderator=NULL, standardized=TRUE, mcreps=NULL,
+                           moderator=NULL, standardized=TRUE, mcreps=5000,
                            ci.two.tailed=0.95, ...){
   if (!requireNamespace("modsem", quietly = TRUE))
     stop("Package 'modsem' is required for this method. Please install it.")
   validate_rmedsem_args(indep, med, dep, approach, p.threshold, effect.size)
+  check_flag(standardized, "standardized")
+  check_ci_level(ci.two.tailed)
+  if (!is.null(moderator)) {
+    check_string(moderator, "moderator")
+    if (moderator %in% c(indep, med, dep))
+      stop("'moderator' must be different from 'indep', 'med' and 'dep'.", call.=FALSE)
+  }
   ci.width <- stats::qnorm(1-(1-ci.two.tailed)/2)
 
   # if estimated lavaan, we just extract the lavaan document
   N <- modsem::modsem_nobs(mod)
+  mcreps <- resolve_mcreps(mcreps)
 
-  if (is.null(mcreps) || mcreps < N)
-    mcreps=N
-  
   if (standardized)
     coefs <- modsem::standardized_estimates(mod)
   else {
@@ -66,10 +29,11 @@ rmedsem.modsem <- function(mod, indep, med, dep,
   }
  
   lookup <- c(std.error="se", p.value="pvalue", est="est.std") # in case of lavaan
-  coefs <- dplyr::rename(coefs, dplyr::any_of(lookup)) # rename columns
+  coefs <- rename_columns(coefs, lookup)
+  model.rows <- coefs$op %in% c("=~", "~", "~~")
+  model.vars <- unique(c(coefs$lhs[model.rows], coefs$rhs[model.rows]))
 
   # filter to regression paths only (modsem >= 1.0.17 includes ~~ rows that
-
   # would cause duplicate matches in the with() lookups below)
   coefs <- coefs[coefs$op == "~", , drop = FALSE]
 
@@ -77,11 +41,13 @@ rmedsem.modsem <- function(mod, indep, med, dep,
   indep <- get_correct_intterm(indep, coefs) 
   med <- get_correct_intterm(med, coefs)
   dep <- get_correct_intterm(dep, coefs)
+  check_mediation_model(vars=model.vars, paths=coefs[, c("lhs", "rhs")],
+                        indep=indep, med=med, dep=dep)
 
   V <- modsem::modsem_vcov(mod)
-  moi <- sprintf("%s~%s", med, indep)
-  dom <- sprintf("%s~%s", dep, med)
-  doi <- sprintf("%s~%s", dep, indep)
+  moi <- vcov_name(coefs, med, indep)
+  dom <- vcov_name(coefs, dep, med)
+  doi <- vcov_name(coefs, dep, indep)
 
   # IV -> M
   coef_moi <- with(coefs, est[lhs==med & rhs==indep])
@@ -107,7 +73,7 @@ rmedsem.modsem <- function(mod, indep, med, dep,
 
   sobel_se  <- sqrt((coef_dom^2)*var_moi + (coef_moi^2)*var_dom)
   sobel_z   <- prodterm/sobel_se
-  sobel_pv  <- 2*(1-stats::pnorm(abs(sobel_z)))
+  sobel_pv  <- 2*stats::pnorm(-abs(sobel_z))
   sobel_lci <- prodterm - ci.width*sobel_se
   sobel_uci <- prodterm + ci.width*sobel_se
 
@@ -128,11 +94,10 @@ rmedsem.modsem <- function(mod, indep, med, dep,
   delta_se <- sqrt((coef_dom^2)*var_moi + (coef_moi^2)*var_dom + 2*coef_dom*coef_moi*covmoidom)
 
   delta_z  <- prodterm/delta_se
-  delta_pv  <- 2*(1-stats::pnorm(abs(delta_z)))
+  delta_pv  <- 2*stats::pnorm(-abs(delta_z))
   delta_lci <- prodterm - ci.width*delta_se
   delta_uci <- prodterm + ci.width*delta_se
 
-  # sigma <- symmetric(se_moi, covmoidom, covmoidom, se_dom)
   sigma <- S[c(moi, dom), c(moi, dom)]
   coefx <- mvtnorm::rmvnorm(n=mcreps, mean=c(coef_moi, coef_dom), sigma=sigma)
 
@@ -140,24 +105,20 @@ rmedsem.modsem <- function(mod, indep, med, dep,
   montc_prod <- mean(prod_coef)
   montc_se   <- stats::sd(prod_coef)
   montc_z    <- montc_prod/montc_se
-  montc_pv   <- 2*(1-stats::pnorm(abs(montc_z)))
-  montc_qs   <- stats::quantile(prod_coef, c(0.025, 0.975))
+  montc_pv   <- 2*stats::pnorm(-abs(montc_z))
+  montc_qs   <- stats::quantile(prod_coef, c((1-ci.two.tailed)/2, 1-(1-ci.two.tailed)/2))
   montc_lci  <- montc_qs[1]
   montc_uci  <- montc_qs[2]
   names(montc_lci) <- NULL
   names(montc_uci) <- NULL
 
   # TE = IND + DE
-  coef_tot <- coef_doi + prodterm
-  # sigma <- symmetric(se_moi, covmoidom, covmoidoi,
-  #                    covmoidom, se_dom, covdomdoi,
-  #                    covmoidoi, covdomdoi, se_doi)
   sigma <- S[c(moi, dom, doi), c(moi, dom, doi)]
   coefx <- mvtnorm::rmvnorm(n=mcreps, mean=c(coef_moi, coef_dom, coef_doi), sigma = sigma)
   tot_eff_samp <- (coefx[,1]*coefx[,2])+coefx[,3]
   coef_tot <- mean(tot_eff_samp)
   se_tot   <- stats::sd(tot_eff_samp)
-  tot_qs   <- stats::quantile(tot_eff_samp, c(0.025, 0.975))
+  tot_qs   <- stats::quantile(tot_eff_samp, c((1-ci.two.tailed)/2, 1-(1-ci.two.tailed)/2))
   lci_tot  <- tot_qs[1]
   uci_tot  <- tot_qs[2]
   names(lci_tot) <- NULL
@@ -180,7 +141,7 @@ rmedsem.modsem <- function(mod, indep, med, dep,
       std_coefs <- modsem::standardized_estimates(mod)
       std_coefs <- std_coefs[std_coefs$op == "~", , drop = FALSE]
       lookup <- c(std.error="se", p.value="pvalue", est="est.std")
-      std_coefs <- dplyr::rename(std_coefs, dplyr::any_of(lookup))
+      std_coefs <- rename_columns(std_coefs, lookup)
       std_moi    <- with(std_coefs, est[lhs==med & rhs==indep])
       std_dom    <- with(std_coefs, est[lhs==dep & rhs==med])
       std_se_moi <- with(std_coefs, std.error[lhs==med & rhs==indep])
@@ -194,14 +155,21 @@ rmedsem.modsem <- function(mod, indep, med, dep,
   }
 
   if (!is.null(moderator)) {
+    if (!moderator %in% model.vars)
+      stop(sprintf("Moderator '%s' not found in the model.", moderator), call.=FALSE)
     modind <- get_correct_intterm(mod_c(indep, moderator), coefs, error=FALSE,
                                   return_err = "__modmed__")
     modmed <- get_correct_intterm(mod_c(med, moderator), coefs, error=FALSE,
                                   return_err = "__modmmed__")
 
-    moi_mod <- sprintf("%s~%s", med, modind)
-    dom_mod <- sprintf("%s~%s", dep, modmed)
-    doi_mod <- sprintf("%s~%s", dep, modind)
+    if (!any(c(modind, modmed) %in% coefs$rhs))
+      stop(sprintf(paste0("The model contains no interaction term of moderator '%s' ",
+                          "with '%s' or '%s' (e.g., '%s:%s')."),
+                   moderator, indep, med, moderator, indep), call.=FALSE)
+
+    moi_mod <- vcov_name(coefs, med, modind)
+    dom_mod <- vcov_name(coefs, dep, modmed)
+    doi_mod <- vcov_name(coefs, dep, modind)
 
     # IV -> M | mod
     coef_moi_mod  <- with0(coefs, est[lhs==med & rhs==modind])
@@ -260,42 +228,38 @@ rmedsem.modsem <- function(mod, indep, med, dep,
     # total
     se_tot_mod    <- stats::sd(tot_eff_samp_mod)
     zval_tot_mod  <- tot_eff_mod / se_tot_mod
-    pv_tot_mod    <- 2*(1-stats::pnorm(abs(zval_tot_mod)))
+    pv_tot_mod    <- 2*stats::pnorm(-abs(zval_tot_mod))
     upper_tot_mod <- tot_eff_mod + ci.width*se_tot_mod
     lower_tot_mod <- tot_eff_mod - ci.width*se_tot_mod
 
     # indirect
     se_ind_mod    <- stats::sd(ind_eff_samp_mod)
     zval_ind_mod  <- ind_eff_mod / se_ind_mod
-    pv_ind_mod    <- 2*(1-stats::pnorm(abs(zval_ind_mod)))
+    pv_ind_mod    <- 2*stats::pnorm(-abs(zval_ind_mod))
     upper_ind_mod <- ind_eff_mod + ci.width*se_ind_mod
     lower_ind_mod <- ind_eff_mod - ci.width*se_ind_mod
 
-    f_vars <- format(c(indep, med, dep))
-    f_indep <- f_vars[1]
-    f_med <- f_vars[2]
-    f_dep <- f_vars[3]
-
+    # lhs/rhs follow the lavaan convention (lhs ~ rhs, i.e., rhs -> lhs)
     moderation.info <- list( 
       has.moderator = TRUE,
       moderator = moderator, 
 
       coefs = list(
-         moi=list(lhs=f_med, rhs=f_indep, coef=coef_moi_mod, 
+         moi=list(lhs=med, rhs=indep, coef=coef_moi_mod, 
                   se=se_moi_mod, pval=pval_moi_mod, 
                   lower=lower_moi_mod, upper=upper_moi_mod),
-         dom=list(lhs=f_dep, rhs=f_med, coef=coef_dom_mod, 
+         dom=list(lhs=dep, rhs=med, coef=coef_dom_mod, 
                   se=se_dom_mod, pval=pval_dom_mod, 
                   lower=lower_dom_mod, upper=upper_dom_mod),
-         doi=list(lhs=f_dep, rhs=f_indep, coef=coef_doi_mod, 
+         doi=list(lhs=dep, rhs=indep, coef=coef_doi_mod, 
                   se=se_doi_mod, pval=pval_doi_mod, 
                   lower=lower_doi_mod, upper=upper_doi_mod)
       ),
 
-      total.effect=list(lhs=f_dep, rhs=f_indep, coef=tot_eff_mod, 
+      total.effect=list(lhs=dep, rhs=indep, coef=tot_eff_mod, 
                         se=se_tot_mod, pval=pv_tot_mod, 
                         lower=lower_tot_mod, upper=upper_tot_mod),
-      indirect.effect=list(lhs=f_med, rhs=f_indep,
+      indirect.effect=list(lhs=dep, rhs=indep, med=med,
                            coef=ind_eff_mod, se=se_ind_mod, pval=pv_ind_mod, 
                            lower=lower_ind_mod, upper=upper_ind_mod)
     )
@@ -303,9 +267,11 @@ rmedsem.modsem <- function(mod, indep, med, dep,
   } else moderation.info <- list(has.moderator = FALSE)
 
 
-  res <- list(package="modsem", standardized=standardized,
+  res <- list(package="modsem", standardized=standardized, nobs=N,
+              ci.level=ci.two.tailed,
               vars =list(med=med, indep=indep, dep=dep),
               est.methods = c("sobel","delta", "montc"),
+              zlc.method = "montc",
               direct.effect = c(coef=coef_doi, se=se_doi, pval=pval_doi, lower=lci_doi, upper=uci_doi),
               total.effect = c(coef=coef_tot, se=se_tot, lower=lci_tot, upper=uci_tot),
               sobel=c(coef=prodterm, se=sobel_se, zval=sobel_z, pval=sobel_pv, lower=sobel_lci, upper=sobel_uci),
@@ -321,6 +287,15 @@ rmedsem.modsem <- function(mod, indep, med, dep,
 
   class(res) <- c("rmedsem_modsem", "rmedsem")
   return(res)
+}
+
+
+# rename columns of a data frame; lookup is c(new = "old"), missing old names
+# are ignored
+rename_columns <- function(df, lookup) {
+  idx <- match(lookup, names(df))
+  names(df)[idx[!is.na(idx)]] <- names(lookup)[!is.na(idx)]
+  df
 }
 
 
@@ -346,16 +321,6 @@ with0 <- function(data, expr) {
 }
 
 
-symmetric <- function(...) {
-  x <- c(...)
-
-  k <- sqrt(length(x))
-  if (k != round(k)) stop("x must be a square matrix")
-
-  matrix(x, nrow=k, ncol=k, byrow=FALSE)
-}
-
-
 get_correct_intterm <- function(x, parTable, error=TRUE, return_err=NULL) {
   if (length(x) != 1) stop("x must be a single string")
   else if (is.null(x) || !grepl(":", x)) return(x)
@@ -371,7 +336,7 @@ get_correct_intterm <- function(x, parTable, error=TRUE, return_err=NULL) {
   else if  (zx %in% rhs) zx
   else if (x_z %in% rhs) x_z
   else if (z_x %in% rhs) z_x
-  else if (error) stop("Unable to find variable ", xz)
+  else if (error) stop(sprintf("Interaction term '%s' not found in the model.", x), call.=FALSE)
   else return_err
 }
 

@@ -1,28 +1,26 @@
-#' Mediation Analysis for cSEM Models
-#'
-#' @param mod A fitted SEM model (cSEM).
-#' @param indep A string indicating the name of the independent variable in the model.
-#' @param med A string indicating the name of the mediator variable in the model.
-#' @param dep A string indicating the name of the dependent variable in the model.
-#'
-#' @param approach either 'bk' or 'zlc' or both c("bk", "zlc") (default)
-#' @param p.threshold A double giving the p-value for determining whether a path
-#'  is significant or not
-#' @param nbootstrap number of bootstrap samples, default=1000
-#' @param effect.size calculate different effect-sizes; one or more of "RIT", "RID"
-#' @param ci.two.tailed A double giving the confidence level for two-tailed confidence intervals (default 0.95)
-#' @param ... additional arguments (currently unused)
-#'
-#' @return A `rmedsem` structure containing the results from the analysis
+#' @rdname rmedsem
 #' @export
 rmedsem.cSEMResults <- function(mod, indep, med, dep,
                                 approach=c("bk", "zlc"), p.threshold=0.05,
                                 effect.size=c("RIT","RID","upsilon"),
                                 nbootstrap=1000,
-                                ci.two.tailed=0.95, ...){
+                                ci.two.tailed=0.95, seed=NULL, ...){
   if (!requireNamespace("cSEM", quietly = TRUE))
     stop("Package 'cSEM' is required for this method. Please install it.")
   validate_rmedsem_args(indep, med, dep, approach, p.threshold, effect.size)
+  check_count(nbootstrap, "nbootstrap", min=2)
+  if (!is.null(seed))
+    check_count(seed, "seed", min=0)
+  check_ci_level(ci.two.tailed)
+  if (!inherits(mod, "cSEMResults_default"))
+    stop("Only single-group, first-order cSEM models (class 'cSEMResults_default') ",
+         "are supported by rmedsem().", call.=FALSE)
+  structural <- mod$Information$Model$structural
+  path.idx <- which(structural == 1, arr.ind = TRUE)
+  check_mediation_model(vars=rownames(structural),
+                        paths=data.frame(lhs=rownames(structural)[path.idx[, 1]],
+                                         rhs=colnames(structural)[path.idx[, 2]]),
+                        indep=indep, med=med, dep=dep)
   ci.width <- stats::qnorm(1-(1-ci.two.tailed)/2)
 
   N <- nrow(mod$Information$Data)
@@ -30,9 +28,13 @@ rmedsem.cSEMResults <- function(mod, indep, med, dep,
   dom <- sprintf("%s ~ %s", dep, med)
   doi <- sprintf("%s ~ %s", dep, indep)
 
-  mod <- cSEM::resamplecSEMResults(mod, .force = TRUE, .R=nbootstrap, .resample_method="bootstrap")
-  #imod <- cSEM::infer(mod)
-  smod <- cSEM::summarize(mod)
+  # cSEM re-seeds its RNG if no seed is given, which would make set.seed()
+  # ineffective; draw the seed from R's RNG instead
+  if (is.null(seed))
+    seed <- sample.int(.Machine$integer.max, 1)
+  mod <- cSEM::resamplecSEMResults(mod, .force = TRUE, .R=nbootstrap,
+                                   .resample_method="bootstrap", .seed=seed)
+  smod <- cSEM::summarize(mod, .alpha = 1-ci.two.tailed, .ci = "CI_percentile")
   coefs <- smod$Estimates$Path_estimates
 
   # IV -> M
@@ -56,17 +58,18 @@ rmedsem.cSEMResults <- function(mod, indep, med, dep,
   uci_doi <- coef_doi + ci.width*se_doi
 
   # Total effect
-  totix <- which(smod$Estimates$Effect_estimates$Total_effect$Name==doi)
-  coef_tot <- smod$Estimates$Effect_estimates$Total_effect$Estimate[totix]
-  se_tot <- smod$Estimates$Effect_estimates$Total_effect$Std_err[totix]
-  lci_tot <- smod$Estimates$Effect_estimates$Total_effect$`CI_percentile.95%L`[totix]
-  uci_tot <- smod$Estimates$Effect_estimates$Total_effect$`CI_percentile.95%U`[totix]
+  tottab <- smod$Estimates$Effect_estimates$Total_effect
+  totix <- which(tottab$Name==doi)
+  coef_tot <- tottab$Estimate[totix]
+  se_tot <- tottab$Std_err[totix]
+  lci_tot <- tottab[totix, grep("^CI_percentile.*L$", names(tottab))]
+  uci_tot <- tottab[totix, grep("^CI_percentile.*U$", names(tottab))]
 
   prodterm <- coef_moi * coef_dom
 
   sobel_se  <- sqrt((coef_dom^2)*var_moi + (coef_moi^2)*var_dom)
   sobel_z   <- prodterm/sobel_se
-  sobel_pv  <- 2*(1-stats::pnorm(abs(sobel_z)))
+  sobel_pv  <- 2*stats::pnorm(-abs(sobel_z))
   sobel_lci <- prodterm - ci.width*sobel_se
   sobel_uci <- prodterm + ci.width*sobel_se
 
@@ -76,19 +79,19 @@ rmedsem.cSEMResults <- function(mod, indep, med, dep,
   V <- stats::cov(smod$Estimates$Estimates_resample$Estimates1$Path_estimates$Resampled)
   covmoidom = V[moi,dom]
 
-  #delta_se <- sqrt( (coef_dom^2)*var_moi + (coef_moi^2)*var_dom + (var_moi*var_dom) )
   delta_se <- sqrt( (coef_dom^2)*var_moi + (coef_moi^2)*var_dom + 2*coef_dom*coef_moi*covmoidom )
   delta_z  <- prodterm/delta_se
-  delta_pv  <- 2*(1-stats::pnorm(abs(delta_z)))
+  delta_pv  <- 2*stats::pnorm(-abs(delta_z))
   delta_lci <- prodterm - ci.width*delta_se
   delta_uci <- prodterm + ci.width*delta_se
 
   indtab <- smod$Estimates$Effect_estimates$Indirect_effect
-  boot_se <- with(indtab, Std_err[Name==doi])
+  indix <- which(indtab$Name==doi)
+  boot_se <- indtab$Std_err[indix]
   boot_z <- prodterm/boot_se
-  boot_pv <- with(indtab, p_value[Name==doi])
-  boot_lci <- indtab[,7]
-  boot_uci <- indtab[,8]
+  boot_pv <- indtab$p_value[indix]
+  boot_lci <- indtab[indix, grep("^CI_percentile.*L$", names(indtab))]
+  boot_uci <- indtab[indix, grep("^CI_percentile.*U$", names(indtab))]
 
   #
   es <- list()
@@ -109,9 +112,11 @@ rmedsem.cSEMResults <- function(mod, indep, med, dep,
                        se_MX=se_moi, se_YMX=se_dom)
   }
 
-  res <- list(package="cSEM", standardized=TRUE,
+  res <- list(package="cSEM", standardized=TRUE, nobs=N,
+              ci.level=ci.two.tailed,
               vars =list(med=med, indep=indep, dep=dep),
               est.methods=c("sobel","delta","boot"),
+              zlc.method="boot",
               direct.effect = c(coef=coef_doi, se=se_doi, pval=pval_doi, lower=lci_doi, upper=uci_doi),
               total.effect =  c(coef=coef_tot, se=se_tot, lower=lci_tot, upper=uci_tot),
               sobel=c(coef=prodterm, se=sobel_se, zval=sobel_z, pval=sobel_pv, lower=sobel_lci, upper=sobel_uci),
