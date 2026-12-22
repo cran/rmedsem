@@ -1,3 +1,51 @@
+# rmedsem 1.2.0
+
+## Breaking changes
+
+* `rmedsem()` is a single function for all models instead of an S3 generic, with
+  the same argument order for all packages
+* Zhao, Lynch & Chen approach: the indirect effect is significant if its interval
+  excludes zero (before: normal-theory p-value)
+* RIT is signed, and not interpreted if the indirect and direct effects have
+  opposite signs
+* Moderated mediation uses unstandardized effects by default
+* Bayesian models are not classified with the frequentist procedures
+* `plot(type = "effect")` is a bar chart instead of a pie chart
+
+## New features
+
+* New estimation packages and user-defined tests can be added (see
+  `vignette("extending")`)
+* New arguments `inference` and `primary` to select the tests, and `seed` for
+  reproducible results
+* Bootstrap test for lavaan models fitted with `se = "bootstrap"`
+* Moderated mediation for all supported packages that estimate interactions
+* `summary()` shows a p-value for the total effect
+* Moderation effects in `summary()`, `coef()`, `confint()` and `as.data.frame()`
+* Warnings for further paths from X to Y, interactions that are ignored, the scale
+  of standardized interactions, ordered variables, non-convergence and failed
+  bootstrap samples
+* RIT and the effect plot are withheld if X and M interact
+* New vignettes: "Get started with rmedsem", "Technical details" and "Adding a
+  backend and an inference method"
+
+## Bug fixes
+
+* lavaan and blavaan: standardized effects, Upsilon and the rule for RIT in models with
+  an interaction `X:W` refer to W = 0, like the unstandardized effects (before: to the
+  mean of W)
+* modsem: corrected standard errors of standardized effects; multi-group models are
+  rejected (before: results of the first group)
+* lavaan: corrected standard errors for models with equality constraints
+* Test functions: the covariance matrix is matched to the coefficients by name
+* Interaction terms could be confused with other variables of a similar name
+* Clear errors for fixed paths, feedback loops, missing standard errors and invalid
+  arguments
+
+# rmedsem 1.1.1
+
+* New backend for PLS-SEM and PLSc-SEM models estimated with [plssem](https://kss2k.github.io/plssem/)  
+
 # rmedsem 1.1.0
 
 ## Breaking changes

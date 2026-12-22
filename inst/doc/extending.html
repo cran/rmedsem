@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<title>Adding a backend and an inference method</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">Adding a backend and an inference
+method</h1>
+
+
+
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">library</span>(rmedsem)</span></code></pre></div>
+<p><code>rmedsem()</code> separates the code that depends on the
+estimation package from the statistical computations. It is organized in
+three layers:</p>
+<ol style="list-style-type: decimal">
+<li><strong>Extractors</strong> (see <code>?&quot;rmedsem-backends&quot;</code>)
+are S3 generics with methods for each supported model class. They return
+the regression paths of the model, the estimates of the paths with their
+variance-covariance matrix, and, if available, bootstrap or posterior
+draws. This is the only code that is specific to an estimation
+package.</li>
+<li><strong>Effects and tests</strong> (see <code>?med_effect</code> and
+<code>?&quot;rmedsem-inference&quot;</code>). The indirect, direct and total
+effects and the index of moderated mediation are functions of the path
+coefficients. Each test (Sobel, delta, Monte-Carlo, bootstrap,
+posterior) is a function with the common signature
+<code>f(effect, est, draws, level, ...)</code>.</li>
+<li><strong>Classification and output</strong>. The type of mediation
+(Baron &amp; Kenny; Zhao, Lynch &amp; Chen), the effect sizes and all
+methods for the result (<code>print()</code>, <code>summary()</code>,
+<code>coef()</code>, <code>confint()</code>, <code>plot()</code>, …)
+work on the single result class <code>rmedsem</code>.</li>
+</ol>
+<p>A new estimation package therefore needs only extractor methods, and
+a new test needs only one function. This vignette shows both, with a toy
+backend for mediation models estimated with two linear regressions
+(<code>lm()</code>).</p>
+<div id="a-toy-backend" class="section level2">
+<h2>A toy backend</h2>
+<p>The model object stores the data and the two regression formulas M ~
+X and Y ~ X + M:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>lm_mediation <span class="ot">&lt;-</span> <span class="cf">function</span>(data, x, m, y) {</span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>  <span class="fu">structure</span>(<span class="fu">list</span>(<span class="at">data =</span> data[, <span class="fu">c</span>(x, m, y)],</span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a>                 <span class="at">formulas =</span> <span class="fu">list</span>(<span class="fu">reformulate</span>(x, m), <span class="fu">reformulate</span>(<span class="fu">c</span>(x, m), y))),</span>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a>            <span class="at">class =</span> <span class="st">&quot;lm_mediation&quot;</span>)</span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a>}</span>
+<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a>fit <span class="ot">&lt;-</span> <span class="fu">lm_mediation</span>(hsbdemo, <span class="at">x =</span> <span class="st">&quot;math&quot;</span>, <span class="at">m =</span> <span class="st">&quot;read&quot;</span>, <span class="at">y =</span> <span class="st">&quot;science&quot;</span>)</span></code></pre></div>
+<div id="required-extractors" class="section level3">
+<h3>Required extractors</h3>
+<p>Two methods are required. <code>med_structure()</code> returns the
+name of the package, all variables, and all regression paths as a data
+frame with columns <code>lhs</code> and <code>rhs</code>
+(<code>lhs ~ rhs</code>). <code>rmedsem()</code> uses it to check that
+the paths X -&gt; M, M -&gt; Y and X -&gt; Y exist.</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>med_structure.lm_mediation <span class="ot">&lt;-</span> <span class="cf">function</span>(mod, ...) {</span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>  paths <span class="ot">&lt;-</span> <span class="fu">do.call</span>(rbind, <span class="fu">lapply</span>(mod<span class="sc">$</span>formulas, <span class="cf">function</span>(f)</span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>    <span class="fu">data.frame</span>(<span class="at">lhs =</span> <span class="fu">all.vars</span>(f)[<span class="dv">1</span>], <span class="at">rhs =</span> <span class="fu">all.vars</span>(f)[<span class="sc">-</span><span class="dv">1</span>])))</span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>  <span class="fu">list</span>(<span class="at">package =</span> <span class="st">&quot;stats (lm)&quot;</span>, <span class="at">vars =</span> <span class="fu">unique</span>(<span class="fu">c</span>(paths<span class="sc">$</span>lhs, paths<span class="sc">$</span>rhs)),</span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a>       <span class="at">paths =</span> paths)</span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>}</span></code></pre></div>
+<p><code>med_estimates()</code> returns, for the requested
+<code>paths</code>, a data frame <code>coef</code> with columns
+<code>lhs</code>, <code>rhs</code>, <code>est</code>, <code>se</code>
+and <code>pvalue</code>, and the variance-covariance matrix
+<code>vcov</code> of the estimates. Standardized coefficients are
+obtained by fitting the regressions to the standardized data. We set the
+covariance of coefficients from different regressions to zero. This is
+not a consequence of estimating them separately, but an assumption of
+the model: the error terms of the two equations are uncorrelated.</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>med_estimates.lm_mediation <span class="ot">&lt;-</span> <span class="cf">function</span>(mod, paths, <span class="at">standardized =</span> <span class="cn">TRUE</span>, ...) {</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>  data <span class="ot">&lt;-</span> <span class="cf">if</span> (standardized) <span class="fu">as.data.frame</span>(<span class="fu">scale</span>(mod<span class="sc">$</span>data)) <span class="cf">else</span> mod<span class="sc">$</span>data</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>  fits <span class="ot">&lt;-</span> <span class="fu">lapply</span>(mod<span class="sc">$</span>formulas, lm, <span class="at">data =</span> data)</span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a>  <span class="co"># the regression in which each path is estimated</span></span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>  eq <span class="ot">&lt;-</span> <span class="fu">match</span>(paths<span class="sc">$</span>lhs, <span class="fu">vapply</span>(mod<span class="sc">$</span>formulas, \(f) <span class="fu">all.vars</span>(f)[<span class="dv">1</span>], <span class="st">&quot;&quot;</span>))</span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a>  coef <span class="ot">&lt;-</span> <span class="fu">do.call</span>(rbind, <span class="fu">lapply</span>(<span class="fu">seq_len</span>(<span class="fu">nrow</span>(paths)), <span class="cf">function</span>(i) {</span>
+<span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a>    tab <span class="ot">&lt;-</span> <span class="fu">summary</span>(fits[[eq[i]]])<span class="sc">$</span>coefficients</span>
+<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a>    <span class="fu">data.frame</span>(<span class="at">lhs =</span> paths<span class="sc">$</span>lhs[i], <span class="at">rhs =</span> paths<span class="sc">$</span>rhs[i],</span>
+<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a>               <span class="at">est =</span> tab[paths<span class="sc">$</span>rhs[i], <span class="st">&quot;Estimate&quot;</span>],</span>
+<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a>               <span class="at">se =</span> tab[paths<span class="sc">$</span>rhs[i], <span class="st">&quot;Std. Error&quot;</span>],</span>
+<span id="cb4-11"><a href="#cb4-11" tabindex="-1"></a>               <span class="at">pvalue =</span> tab[paths<span class="sc">$</span>rhs[i], <span class="st">&quot;Pr(&gt;|t|)&quot;</span>])</span>
+<span id="cb4-12"><a href="#cb4-12" tabindex="-1"></a>  }))</span>
+<span id="cb4-13"><a href="#cb4-13" tabindex="-1"></a>  V <span class="ot">&lt;-</span> <span class="fu">matrix</span>(<span class="dv">0</span>, <span class="fu">nrow</span>(paths), <span class="fu">nrow</span>(paths))</span>
+<span id="cb4-14"><a href="#cb4-14" tabindex="-1"></a>  <span class="cf">for</span> (i <span class="cf">in</span> <span class="fu">seq_len</span>(<span class="fu">nrow</span>(paths)))</span>
+<span id="cb4-15"><a href="#cb4-15" tabindex="-1"></a>    <span class="cf">for</span> (j <span class="cf">in</span> <span class="fu">seq_len</span>(<span class="fu">nrow</span>(paths)))</span>
+<span id="cb4-16"><a href="#cb4-16" tabindex="-1"></a>      <span class="cf">if</span> (eq[i] <span class="sc">==</span> eq[j])</span>
+<span id="cb4-17"><a href="#cb4-17" tabindex="-1"></a>        V[i, j] <span class="ot">&lt;-</span> <span class="fu">vcov</span>(fits[[eq[i]]])[paths<span class="sc">$</span>rhs[i], paths<span class="sc">$</span>rhs[j]]</span>
+<span id="cb4-18"><a href="#cb4-18" tabindex="-1"></a>  <span class="fu">list</span>(<span class="at">coef =</span> coef, <span class="at">vcov =</span> V, <span class="at">standardized =</span> standardized)</span>
+<span id="cb4-19"><a href="#cb4-19" tabindex="-1"></a>}</span></code></pre></div>
+<p>The methods must be registered, so that <code>rmedsem()</code> finds
+them. In a package, this is done in the <code>NAMESPACE</code> file with
+<code>S3method(med_structure, lm_mediation)</code> (with roxygen2:
+<code>@export</code>). In a script, <code>.S3method()</code> registers
+them:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="fu">.S3method</span>(<span class="st">&quot;med_structure&quot;</span>, <span class="st">&quot;lm_mediation&quot;</span>, med_structure.lm_mediation)</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="fu">.S3method</span>(<span class="st">&quot;med_estimates&quot;</span>, <span class="st">&quot;lm_mediation&quot;</span>, med_estimates.lm_mediation)</span></code></pre></div>
+<p>This is all <code>rmedsem()</code> needs. As the model provides no
+draws, the indirect effect is tested with the Sobel, delta and
+Monte-Carlo methods:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>out <span class="ot">&lt;-</span> <span class="fu">rmedsem</span>(fit, <span class="at">indep =</span> <span class="st">&quot;math&quot;</span>, <span class="at">med =</span> <span class="st">&quot;read&quot;</span>, <span class="at">dep =</span> <span class="st">&quot;science&quot;</span>)</span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a>out</span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="co">#&gt; Significance testing of indirect effect (standardized)</span></span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a><span class="co">#&gt; Model estimated with package &#39;stats (lm)&#39;</span></span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a><span class="co">#&gt; Mediation effect: &#39;math&#39; -&gt; &#39;read&#39; -&gt; &#39;science&#39;</span></span>
+<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a><span class="co">#&gt;                          Sobel          Delta    Monte-Carlo</span></span>
+<span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a><span class="co">#&gt; Indirect effect          0.251          0.251          0.251</span></span>
+<span id="cb6-10"><a href="#cb6-10" tabindex="-1"></a><span class="co">#&gt; Std. Err.                0.050          0.050          0.049</span></span>
+<span id="cb6-11"><a href="#cb6-11" tabindex="-1"></a><span class="co">#&gt; z-value                  5.037          5.037          5.088</span></span>
+<span id="cb6-12"><a href="#cb6-12" tabindex="-1"></a><span class="co">#&gt; p-value                 &lt;0.001         &lt;0.001         &lt;0.001</span></span>
+<span id="cb6-13"><a href="#cb6-13" tabindex="-1"></a><span class="co">#&gt; 95% CI          [0.153, 0.348] [0.153, 0.348] [0.156, 0.352]</span></span>
+<span id="cb6-14"><a href="#cb6-14" tabindex="-1"></a><span class="co">#&gt; Samples: Monte-Carlo 5000</span></span>
+<span id="cb6-15"><a href="#cb6-15" tabindex="-1"></a><span class="co">#&gt; Note: for Monte-Carlo, the p-value is a normal approximation and the CI a</span></span>
+<span id="cb6-16"><a href="#cb6-16" tabindex="-1"></a><span class="co">#&gt; percentile interval.</span></span>
+<span id="cb6-17"><a href="#cb6-17" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb6-18"><a href="#cb6-18" tabindex="-1"></a><span class="co">#&gt; Baron and Kenny approach, as adapted for SEM by Iacobucci et al. (2007)</span></span>
+<span id="cb6-19"><a href="#cb6-19" tabindex="-1"></a><span class="co">#&gt; (significant: p &lt; 0.05)</span></span>
+<span id="cb6-20"><a href="#cb6-20" tabindex="-1"></a><span class="co">#&gt;    STEP 1 - &#39;math&#39; -&gt; &#39;read&#39; (X -&gt; M) with B=0.662 and p&lt;0.001</span></span>
+<span id="cb6-21"><a href="#cb6-21" tabindex="-1"></a><span class="co">#&gt;    STEP 2 - &#39;read&#39; -&gt; &#39;science&#39; (M -&gt; Y) with B=0.378 and p&lt;0.001</span></span>
+<span id="cb6-22"><a href="#cb6-22" tabindex="-1"></a><span class="co">#&gt;    STEP 3 - &#39;math&#39; -&gt; &#39;science&#39; (X -&gt; Y) with B=0.380 and p&lt;0.001</span></span>
+<span id="cb6-23"><a href="#cb6-23" tabindex="-1"></a><span class="co">#&gt;             As STEP 1, STEP 2, STEP 3 and the Sobel test above are significant,</span></span>
+<span id="cb6-24"><a href="#cb6-24" tabindex="-1"></a><span class="co">#&gt;             the mediation is classified as partial.</span></span>
+<span id="cb6-25"><a href="#cb6-25" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb6-26"><a href="#cb6-26" tabindex="-1"></a><span class="co">#&gt; Zhao, Lynch &amp; Chen&#39;s approach to testing mediation</span></span>
+<span id="cb6-27"><a href="#cb6-27" tabindex="-1"></a><span class="co">#&gt; Test of the indirect effect: Monte-Carlo, significant if its 95% CI excludes 0;</span></span>
+<span id="cb6-28"><a href="#cb6-28" tabindex="-1"></a><span class="co">#&gt; direct effect significant if p &lt; 0.05</span></span>
+<span id="cb6-29"><a href="#cb6-29" tabindex="-1"></a><span class="co">#&gt;    STEP 1 - &#39;math&#39; -&gt; &#39;science&#39; (X -&gt; Y) with B=0.380 and p&lt;0.001</span></span>
+<span id="cb6-30"><a href="#cb6-30" tabindex="-1"></a><span class="co">#&gt;             As the Monte-Carlo test above and STEP 1 are significant and the</span></span>
+<span id="cb6-31"><a href="#cb6-31" tabindex="-1"></a><span class="co">#&gt;             indirect and direct effects point in the same direction, the</span></span>
+<span id="cb6-32"><a href="#cb6-32" tabindex="-1"></a><span class="co">#&gt;             mediation is classified as complementary (partial) mediation.</span></span>
+<span id="cb6-33"><a href="#cb6-33" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb6-34"><a href="#cb6-34" tabindex="-1"></a><span class="co">#&gt; Effect sizes</span></span>
+<span id="cb6-35"><a href="#cb6-35" tabindex="-1"></a><span class="co">#&gt;    RIT = (Indirect effect / Total effect)</span></span>
+<span id="cb6-36"><a href="#cb6-36" tabindex="-1"></a><span class="co">#&gt;          (0.251/0.631) = 0.397</span></span>
+<span id="cb6-37"><a href="#cb6-37" tabindex="-1"></a><span class="co">#&gt;          Meaning that about 40% of the effect of &#39;math&#39;</span></span>
+<span id="cb6-38"><a href="#cb6-38" tabindex="-1"></a><span class="co">#&gt;          on &#39;science&#39; is mediated by &#39;read&#39;</span></span>
+<span id="cb6-39"><a href="#cb6-39" tabindex="-1"></a><span class="co">#&gt;    RID = (|Indirect effect| / |Direct effect|)</span></span>
+<span id="cb6-40"><a href="#cb6-40" tabindex="-1"></a><span class="co">#&gt;          (0.251/0.380) = 0.659</span></span>
+<span id="cb6-41"><a href="#cb6-41" tabindex="-1"></a><span class="co">#&gt;          That is, the mediated effect is about 0.7 times as</span></span>
+<span id="cb6-42"><a href="#cb6-42" tabindex="-1"></a><span class="co">#&gt;          large as the direct effect of &#39;math&#39; on &#39;science&#39;</span></span>
+<span id="cb6-43"><a href="#cb6-43" tabindex="-1"></a><span class="co">#&gt;    Upsilon (v) = Variance in Y explained indirectly by X through M</span></span>
+<span id="cb6-44"><a href="#cb6-44" tabindex="-1"></a><span class="co">#&gt;          v(unadj) = 0.063, v(adj) = 0.060</span></span></code></pre></div>
+<p>All methods for the results work as for the built-in backends:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="fu">summary</span>(out)</span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a><span class="co">#&gt; Mediation analysis: &#39;math&#39; -&gt; &#39;read&#39; -&gt; &#39;science&#39;</span></span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a><span class="co">#&gt; Estimated with &#39;stats (lm)&#39; (standardized)</span></span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="co">#&gt; Effects (95% CI):</span></span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt;                        Estimate Std. Err. z-value p-value Lower Upper</span></span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a><span class="co">#&gt; Indirect (Sobel)          0.251     0.050   5.037  &lt;0.001 0.153 0.348</span></span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a><span class="co">#&gt; Indirect (Delta)          0.251     0.050   5.037  &lt;0.001 0.153 0.348</span></span>
+<span id="cb7-9"><a href="#cb7-9" tabindex="-1"></a><span class="co">#&gt; Indirect (Monte-Carlo)    0.251     0.049   5.088  &lt;0.001 0.156 0.352</span></span>
+<span id="cb7-10"><a href="#cb7-10" tabindex="-1"></a><span class="co">#&gt; Direct                    0.380     0.069   5.534  &lt;0.001 0.245 0.515</span></span>
+<span id="cb7-11"><a href="#cb7-11" tabindex="-1"></a><span class="co">#&gt; Total                     0.631     0.056  11.192  &lt;0.001 0.518 0.741</span></span>
+<span id="cb7-12"><a href="#cb7-12" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb7-13"><a href="#cb7-13" tabindex="-1"></a><span class="co">#&gt; Type of mediation (significant: p &lt; 0.05):</span></span>
+<span id="cb7-14"><a href="#cb7-14" tabindex="-1"></a><span class="co">#&gt;   Baron &amp; Kenny (Iacobucci et al., 2007): partial mediation</span></span>
+<span id="cb7-15"><a href="#cb7-15" tabindex="-1"></a><span class="co">#&gt;   Zhao, Lynch &amp; Chen: complementary (partial) mediation</span></span>
+<span id="cb7-16"><a href="#cb7-16" tabindex="-1"></a><span class="co">#&gt;     (indirect effect significant if the 95% CI of Monte-Carlo excludes 0)</span></span>
+<span id="cb7-17"><a href="#cb7-17" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb7-18"><a href="#cb7-18" tabindex="-1"></a><span class="co">#&gt; Effect sizes:</span></span>
+<span id="cb7-19"><a href="#cb7-19" tabindex="-1"></a><span class="co">#&gt;   RIT = 0.397</span></span>
+<span id="cb7-20"><a href="#cb7-20" tabindex="-1"></a><span class="co">#&gt;   RID = 0.659</span></span>
+<span id="cb7-21"><a href="#cb7-21" tabindex="-1"></a><span class="co">#&gt;   Upsilon = 0.060</span></span>
+<span id="cb7-22"><a href="#cb7-22" tabindex="-1"></a><span class="co">#&gt;   Upsilon (unadj.) = 0.063</span></span>
+<span id="cb7-23"><a href="#cb7-23" tabindex="-1"></a><span class="fu">confint</span>(out)</span>
+<span id="cb7-24"><a href="#cb7-24" tabindex="-1"></a><span class="co">#&gt;              2.5 %    97.5 %</span></span>
+<span id="cb7-25"><a href="#cb7-25" tabindex="-1"></a><span class="co">#&gt; indirect 0.1558695 0.3523009</span></span>
+<span id="cb7-26"><a href="#cb7-26" tabindex="-1"></a><span class="co">#&gt; direct   0.2454905 0.5147439</span></span>
+<span id="cb7-27"><a href="#cb7-27" tabindex="-1"></a><span class="co">#&gt; total    0.5182935 0.7412581</span></span></code></pre></div>
+<p>The point estimates agree with those of the same model estimated with
+<strong>lavaan</strong>. This does not hold for the standard errors of
+standardized estimates: our toy backend treats the standard deviations
+of the variables as known, while <strong>lavaan</strong> takes into
+account that they are estimated.</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>mod <span class="ot">&lt;-</span> lavaan<span class="sc">::</span><span class="fu">sem</span>(<span class="st">&quot;read ~ math</span><span class="sc">\n</span><span class="st">science ~ read + math&quot;</span>, <span class="at">data =</span> hsbdemo)</span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>out.lavaan <span class="ot">&lt;-</span> <span class="fu">rmedsem</span>(mod, <span class="at">indep =</span> <span class="st">&quot;math&quot;</span>, <span class="at">med =</span> <span class="st">&quot;read&quot;</span>, <span class="at">dep =</span> <span class="st">&quot;science&quot;</span>)</span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a><span class="fu">coef</span>(out.lavaan)</span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a><span class="co">#&gt;  indirect    direct     total </span></span>
+<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a><span class="co">#&gt; 0.2506159 0.3801172 0.6307332</span></span>
+<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a><span class="fu">coef</span>(out)</span>
+<span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a><span class="co">#&gt;  indirect    direct     total </span></span>
+<span id="cb8-9"><a href="#cb8-9" tabindex="-1"></a><span class="co">#&gt; 0.2506159 0.3801172 0.6307332</span></span>
+<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a><span class="fu">c</span>(<span class="at">lavaan =</span> out.lavaan<span class="sc">$</span>delta[[<span class="st">&quot;se&quot;</span>]], <span class="at">lm =</span> out<span class="sc">$</span>delta[[<span class="st">&quot;se&quot;</span>]])</span>
+<span id="cb8-11"><a href="#cb8-11" tabindex="-1"></a><span class="co">#&gt;     lavaan         lm </span></span>
+<span id="cb8-12"><a href="#cb8-12" tabindex="-1"></a><span class="co">#&gt; 0.04601847 0.04975367</span></span></code></pre></div>
+</div>
+<div id="optional-extractors" class="section level3">
+<h3>Optional extractors</h3>
+<p><code>med_nobs()</code> returns the number of observations (used by
+<code>nobs()</code> and in the summary). Its default calls
+<code>stats::nobs()</code>, which does not work for our class:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>med_nobs.lm_mediation <span class="ot">&lt;-</span> <span class="cf">function</span>(mod) <span class="fu">nrow</span>(mod<span class="sc">$</span>data)</span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="fu">.S3method</span>(<span class="st">&quot;med_nobs&quot;</span>, <span class="st">&quot;lm_mediation&quot;</span>, med_nobs.lm_mediation)</span></code></pre></div>
+<p><code>med_draws()</code> returns bootstrap or posterior draws of the
+paths: a matrix with one row per draw and one column per path, with
+attribute <code>type</code> set to <code>&quot;bootstrap&quot;</code> or
+<code>&quot;posterior&quot;</code>. Here, we draw nonparametric bootstrap samples
+of the data and re-estimate the paths:</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a>med_draws.lm_mediation <span class="ot">&lt;-</span> <span class="cf">function</span>(mod, paths, <span class="at">standardized =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a>                                   <span class="at">nboot =</span> <span class="dv">500</span>, ...) {</span>
+<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a>  draws <span class="ot">&lt;-</span> <span class="fu">t</span>(<span class="fu">replicate</span>(nboot, {</span>
+<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a>    boot <span class="ot">&lt;-</span> mod</span>
+<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a>    boot<span class="sc">$</span>data <span class="ot">&lt;-</span> mod<span class="sc">$</span>data[<span class="fu">sample</span>(<span class="fu">nrow</span>(mod<span class="sc">$</span>data), <span class="at">replace =</span> <span class="cn">TRUE</span>), ]</span>
+<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a>    <span class="fu">med_estimates</span>(boot, paths, standardized)<span class="sc">$</span>coef<span class="sc">$</span>est</span>
+<span id="cb10-7"><a href="#cb10-7" tabindex="-1"></a>  }))</span>
+<span id="cb10-8"><a href="#cb10-8" tabindex="-1"></a>  <span class="fu">attr</span>(draws, <span class="st">&quot;type&quot;</span>) <span class="ot">&lt;-</span> <span class="st">&quot;bootstrap&quot;</span></span>
+<span id="cb10-9"><a href="#cb10-9" tabindex="-1"></a>  draws</span>
+<span id="cb10-10"><a href="#cb10-10" tabindex="-1"></a>}</span>
+<span id="cb10-11"><a href="#cb10-11" tabindex="-1"></a><span class="fu">.S3method</span>(<span class="st">&quot;med_draws&quot;</span>, <span class="st">&quot;lm_mediation&quot;</span>, med_draws.lm_mediation)</span></code></pre></div>
+<p>If a model provides bootstrap draws, <code>rmedsem()</code> uses the
+bootstrap test instead of the Monte-Carlo test by default. Additional
+arguments of <code>rmedsem()</code>, here <code>nboot</code>, are passed
+on to the extractors:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span>
+<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a><span class="fu">rmedsem</span>(fit, <span class="at">indep =</span> <span class="st">&quot;math&quot;</span>, <span class="at">med =</span> <span class="st">&quot;read&quot;</span>, <span class="at">dep =</span> <span class="st">&quot;science&quot;</span>, <span class="at">nboot =</span> <span class="dv">200</span>,</span>
+<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>        <span class="at">approach =</span> <span class="st">&quot;zlc&quot;</span>, <span class="at">effect.size =</span> <span class="cn">NULL</span>)</span>
+<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a><span class="co">#&gt; Significance testing of indirect effect (standardized)</span></span>
+<span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a><span class="co">#&gt; Model estimated with package &#39;stats (lm)&#39; (N = 200)</span></span>
+<span id="cb11-6"><a href="#cb11-6" tabindex="-1"></a><span class="co">#&gt; Mediation effect: &#39;math&#39; -&gt; &#39;read&#39; -&gt; &#39;science&#39;</span></span>
+<span id="cb11-7"><a href="#cb11-7" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb11-8"><a href="#cb11-8" tabindex="-1"></a><span class="co">#&gt;                          Sobel          Delta      Bootstrap</span></span>
+<span id="cb11-9"><a href="#cb11-9" tabindex="-1"></a><span class="co">#&gt; Indirect effect          0.251          0.251          0.251</span></span>
+<span id="cb11-10"><a href="#cb11-10" tabindex="-1"></a><span class="co">#&gt; Std. Err.                0.050          0.050          0.051</span></span>
+<span id="cb11-11"><a href="#cb11-11" tabindex="-1"></a><span class="co">#&gt; z-value                  5.037          5.037          4.895</span></span>
+<span id="cb11-12"><a href="#cb11-12" tabindex="-1"></a><span class="co">#&gt; p-value                 &lt;0.001         &lt;0.001         &lt;0.001</span></span>
+<span id="cb11-13"><a href="#cb11-13" tabindex="-1"></a><span class="co">#&gt; 95% CI          [0.153, 0.348] [0.153, 0.348] [0.156, 0.345]</span></span>
+<span id="cb11-14"><a href="#cb11-14" tabindex="-1"></a><span class="co">#&gt; Samples: bootstrap 200</span></span>
+<span id="cb11-15"><a href="#cb11-15" tabindex="-1"></a><span class="co">#&gt; Note: for Bootstrap, the p-value is a normal approximation and the CI a</span></span>
+<span id="cb11-16"><a href="#cb11-16" tabindex="-1"></a><span class="co">#&gt; percentile interval.</span></span>
+<span id="cb11-17"><a href="#cb11-17" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb11-18"><a href="#cb11-18" tabindex="-1"></a><span class="co">#&gt; Zhao, Lynch &amp; Chen&#39;s approach to testing mediation</span></span>
+<span id="cb11-19"><a href="#cb11-19" tabindex="-1"></a><span class="co">#&gt; Test of the indirect effect: Bootstrap, significant if its 95% CI excludes 0;</span></span>
+<span id="cb11-20"><a href="#cb11-20" tabindex="-1"></a><span class="co">#&gt; direct effect significant if p &lt; 0.05</span></span>
+<span id="cb11-21"><a href="#cb11-21" tabindex="-1"></a><span class="co">#&gt;    STEP 1 - &#39;math&#39; -&gt; &#39;science&#39; (X -&gt; Y) with B=0.380 and p&lt;0.001</span></span>
+<span id="cb11-22"><a href="#cb11-22" tabindex="-1"></a><span class="co">#&gt;             As the Bootstrap test above and STEP 1 are significant and the</span></span>
+<span id="cb11-23"><a href="#cb11-23" tabindex="-1"></a><span class="co">#&gt;             indirect and direct effects point in the same direction, the</span></span>
+<span id="cb11-24"><a href="#cb11-24" tabindex="-1"></a><span class="co">#&gt;             mediation is classified as complementary (partial) mediation.</span></span></code></pre></div>
+<p>Further optional extractors are <code>med_check()</code>, which stops
+for models that are not supported, and <code>med_prepare()</code>, which
+can modify the model before the estimates are extracted (the
+<code>cSEM</code> backend uses it to bootstrap the model once).</p>
+</div>
+</div>
+<div id="a-new-inference-method" class="section level2">
+<h2>A new inference method</h2>
+<p>A test function receives the effect to test (e.g., the indirect
+effect a * b), the estimates of the path coefficients and, if available,
+their draws. It returns a named vector with (at least) the elements
+<code>coef</code>, <code>se</code>, <code>pval</code>,
+<code>lower</code> and <code>upper</code>. <code>effect$fun()</code>
+evaluates the effect for a named vector of path coefficients or for a
+matrix of draws.</p>
+<p>As an example, we implement a quasi-Bayesian Monte-Carlo test (as,
+e.g., in the <strong>mediation</strong> package): the path coefficients
+are drawn from their approximate sampling distribution, and the effect
+is summarized like a posterior distribution. The p-value is twice the
+smaller of the proportions of draws above and below zero.</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a>med_test_qb <span class="ot">&lt;-</span> <span class="cf">function</span>(effect, est, draws, level, <span class="at">R =</span> <span class="dv">5000</span>, ...) {</span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a>  theta <span class="ot">&lt;-</span> mvtnorm<span class="sc">::</span><span class="fu">rmvnorm</span>(R, <span class="at">mean =</span> est<span class="sc">$</span>coef, <span class="at">sigma =</span> est<span class="sc">$</span>vcov)</span>
+<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a>  <span class="fu">colnames</span>(theta) <span class="ot">&lt;-</span> <span class="fu">names</span>(est<span class="sc">$</span>coef)</span>
+<span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a>  samples <span class="ot">&lt;-</span> effect<span class="sc">$</span><span class="fu">fun</span>(theta)</span>
+<span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a>  ci <span class="ot">&lt;-</span> <span class="fu">quantile</span>(samples, <span class="fu">c</span>((<span class="dv">1</span> <span class="sc">-</span> level) <span class="sc">/</span> <span class="dv">2</span>, <span class="dv">1</span> <span class="sc">-</span> (<span class="dv">1</span> <span class="sc">-</span> level) <span class="sc">/</span> <span class="dv">2</span>))</span>
+<span id="cb12-6"><a href="#cb12-6" tabindex="-1"></a>  <span class="fu">c</span>(<span class="at">coef =</span> <span class="fu">mean</span>(samples), <span class="at">se =</span> <span class="fu">sd</span>(samples),</span>
+<span id="cb12-7"><a href="#cb12-7" tabindex="-1"></a>    <span class="at">pval =</span> <span class="fu">min</span>(<span class="dv">1</span>, <span class="dv">2</span> <span class="sc">*</span> <span class="fu">min</span>(<span class="fu">mean</span>(samples <span class="sc">&gt;</span> <span class="dv">0</span>), <span class="fu">mean</span>(samples <span class="sc">&lt;</span> <span class="dv">0</span>))),</span>
+<span id="cb12-8"><a href="#cb12-8" tabindex="-1"></a>    <span class="at">lower =</span> ci[[<span class="dv">1</span>]], <span class="at">upper =</span> ci[[<span class="dv">2</span>]])</span>
+<span id="cb12-9"><a href="#cb12-9" tabindex="-1"></a>}</span>
+<span id="cb12-10"><a href="#cb12-10" tabindex="-1"></a><span class="fu">attr</span>(med_test_qb, <span class="st">&quot;interval&quot;</span>) <span class="ot">&lt;-</span> <span class="st">&quot;percentile&quot;</span></span></code></pre></div>
+<p>The optional attribute <code>interval</code> describes the interval
+of the test; the printed output notes which methods have percentile
+intervals. A second attribute, <code>framework</code>
+(<code>&quot;frequentist&quot;</code> by default, or <code>&quot;bayesian&quot;</code>),
+marks posterior summaries, for which the type of mediation is not
+classified.</p>
+<p>The test is passed to <code>rmedsem()</code> as a named element of
+the list <code>inference</code>, together with built-in methods. It
+works for every backend. By default, the last user-defined method is the
+primary method: it is used for the Zhao, Lynch &amp; Chen approach, the
+effect sizes and the total effect. The argument <code>primary</code>
+selects another method, e.g. <code>primary = &quot;delta&quot;</code>.</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a>out_qb <span class="ot">&lt;-</span> <span class="fu">rmedsem</span>(mod, <span class="at">indep =</span> <span class="st">&quot;math&quot;</span>, <span class="at">med =</span> <span class="st">&quot;read&quot;</span>, <span class="at">dep =</span> <span class="st">&quot;science&quot;</span>,</span>
+<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a>                  <span class="at">inference =</span> <span class="fu">list</span>(<span class="st">&quot;sobel&quot;</span>, <span class="st">&quot;delta&quot;</span>, <span class="at">qb =</span> med_test_qb))</span>
+<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a>out_qb</span>
+<span id="cb13-5"><a href="#cb13-5" tabindex="-1"></a><span class="co">#&gt; Significance testing of indirect effect (standardized)</span></span>
+<span id="cb13-6"><a href="#cb13-6" tabindex="-1"></a><span class="co">#&gt; Model estimated with package &#39;lavaan&#39; (N = 200)</span></span>
+<span id="cb13-7"><a href="#cb13-7" tabindex="-1"></a><span class="co">#&gt; Mediation effect: &#39;math&#39; -&gt; &#39;read&#39; -&gt; &#39;science&#39;</span></span>
+<span id="cb13-8"><a href="#cb13-8" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb13-9"><a href="#cb13-9" tabindex="-1"></a><span class="co">#&gt;                          Sobel          Delta             qb</span></span>
+<span id="cb13-10"><a href="#cb13-10" tabindex="-1"></a><span class="co">#&gt; Indirect effect          0.251          0.251          0.251</span></span>
+<span id="cb13-11"><a href="#cb13-11" tabindex="-1"></a><span class="co">#&gt; Std. Err.                0.046          0.046          0.045</span></span>
+<span id="cb13-12"><a href="#cb13-12" tabindex="-1"></a><span class="co">#&gt; z-value                  5.501          5.446               </span></span>
+<span id="cb13-13"><a href="#cb13-13" tabindex="-1"></a><span class="co">#&gt; p-value                 &lt;0.001         &lt;0.001         &lt;0.001</span></span>
+<span id="cb13-14"><a href="#cb13-14" tabindex="-1"></a><span class="co">#&gt; 95% CI          [0.161, 0.340] [0.160, 0.341] [0.161, 0.342]</span></span>
+<span id="cb13-15"><a href="#cb13-15" tabindex="-1"></a><span class="co">#&gt; Note: for qb, the CI is a percentile interval.</span></span>
+<span id="cb13-16"><a href="#cb13-16" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb13-17"><a href="#cb13-17" tabindex="-1"></a><span class="co">#&gt; Baron and Kenny approach, as adapted for SEM by Iacobucci et al. (2007)</span></span>
+<span id="cb13-18"><a href="#cb13-18" tabindex="-1"></a><span class="co">#&gt; (significant: p &lt; 0.05)</span></span>
+<span id="cb13-19"><a href="#cb13-19" tabindex="-1"></a><span class="co">#&gt;    STEP 1 - &#39;math&#39; -&gt; &#39;read&#39; (X -&gt; M) with B=0.662 and p&lt;0.001</span></span>
+<span id="cb13-20"><a href="#cb13-20" tabindex="-1"></a><span class="co">#&gt;    STEP 2 - &#39;read&#39; -&gt; &#39;science&#39; (M -&gt; Y) with B=0.378 and p&lt;0.001</span></span>
+<span id="cb13-21"><a href="#cb13-21" tabindex="-1"></a><span class="co">#&gt;    STEP 3 - &#39;math&#39; -&gt; &#39;science&#39; (X -&gt; Y) with B=0.380 and p&lt;0.001</span></span>
+<span id="cb13-22"><a href="#cb13-22" tabindex="-1"></a><span class="co">#&gt;             As STEP 1, STEP 2, STEP 3 and the Sobel test above are significant,</span></span>
+<span id="cb13-23"><a href="#cb13-23" tabindex="-1"></a><span class="co">#&gt;             the mediation is classified as partial.</span></span>
+<span id="cb13-24"><a href="#cb13-24" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb13-25"><a href="#cb13-25" tabindex="-1"></a><span class="co">#&gt; Zhao, Lynch &amp; Chen&#39;s approach to testing mediation</span></span>
+<span id="cb13-26"><a href="#cb13-26" tabindex="-1"></a><span class="co">#&gt; Test of the indirect effect: qb, significant if its 95% CI excludes 0; direct</span></span>
+<span id="cb13-27"><a href="#cb13-27" tabindex="-1"></a><span class="co">#&gt; effect significant if p &lt; 0.05</span></span>
+<span id="cb13-28"><a href="#cb13-28" tabindex="-1"></a><span class="co">#&gt;    STEP 1 - &#39;math&#39; -&gt; &#39;science&#39; (X -&gt; Y) with B=0.380 and p&lt;0.001</span></span>
+<span id="cb13-29"><a href="#cb13-29" tabindex="-1"></a><span class="co">#&gt;             As the qb test above and STEP 1 are significant and the indirect</span></span>
+<span id="cb13-30"><a href="#cb13-30" tabindex="-1"></a><span class="co">#&gt;             and direct effects point in the same direction, the mediation is</span></span>
+<span id="cb13-31"><a href="#cb13-31" tabindex="-1"></a><span class="co">#&gt;             classified as complementary (partial) mediation.</span></span>
+<span id="cb13-32"><a href="#cb13-32" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb13-33"><a href="#cb13-33" tabindex="-1"></a><span class="co">#&gt; Effect sizes</span></span>
+<span id="cb13-34"><a href="#cb13-34" tabindex="-1"></a><span class="co">#&gt;    RIT = (Indirect effect / Total effect)</span></span>
+<span id="cb13-35"><a href="#cb13-35" tabindex="-1"></a><span class="co">#&gt;          (0.251/0.631) = 0.397</span></span>
+<span id="cb13-36"><a href="#cb13-36" tabindex="-1"></a><span class="co">#&gt;          Meaning that about 40% of the effect of &#39;math&#39;</span></span>
+<span id="cb13-37"><a href="#cb13-37" tabindex="-1"></a><span class="co">#&gt;          on &#39;science&#39; is mediated by &#39;read&#39;</span></span>
+<span id="cb13-38"><a href="#cb13-38" tabindex="-1"></a><span class="co">#&gt;    RID = (|Indirect effect| / |Direct effect|)</span></span>
+<span id="cb13-39"><a href="#cb13-39" tabindex="-1"></a><span class="co">#&gt;          (0.251/0.380) = 0.659</span></span>
+<span id="cb13-40"><a href="#cb13-40" tabindex="-1"></a><span class="co">#&gt;          That is, the mediated effect is about 0.7 times as</span></span>
+<span id="cb13-41"><a href="#cb13-41" tabindex="-1"></a><span class="co">#&gt;          large as the direct effect of &#39;math&#39; on &#39;science&#39;</span></span>
+<span id="cb13-42"><a href="#cb13-42" tabindex="-1"></a><span class="co">#&gt;    Upsilon (v) = Variance in Y explained indirectly by X through M</span></span>
+<span id="cb13-43"><a href="#cb13-43" tabindex="-1"></a><span class="co">#&gt;          v(unadj) = 0.063, v(adj) = 0.061</span></span></code></pre></div>
+<p>The same test with the toy backend:</p>
+<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span>
+<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a><span class="fu">as.data.frame</span>(<span class="fu">rmedsem</span>(fit, <span class="at">indep =</span> <span class="st">&quot;math&quot;</span>, <span class="at">med =</span> <span class="st">&quot;read&quot;</span>, <span class="at">dep =</span> <span class="st">&quot;science&quot;</span>,</span>
+<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a>                      <span class="at">inference =</span> <span class="fu">list</span>(<span class="st">&quot;sobel&quot;</span>, <span class="st">&quot;delta&quot;</span>, <span class="at">qb =</span> med_test_qb)))</span>
+<span id="cb14-4"><a href="#cb14-4" tabindex="-1"></a><span class="co">#&gt;      package   effect method      coef         se     zval        pval</span></span>
+<span id="cb14-5"><a href="#cb14-5" tabindex="-1"></a><span class="co">#&gt; 1 stats (lm) indirect  sobel 0.2506159 0.04975367 5.037134 4.72554e-07</span></span>
+<span id="cb14-6"><a href="#cb14-6" tabindex="-1"></a><span class="co">#&gt; 2 stats (lm) indirect  delta 0.2506159 0.04975367 5.037134 4.72554e-07</span></span>
+<span id="cb14-7"><a href="#cb14-7" tabindex="-1"></a><span class="co">#&gt; 3 stats (lm) indirect     qb 0.2513029 0.04998022       NA 0.00000e+00</span></span>
+<span id="cb14-8"><a href="#cb14-8" tabindex="-1"></a><span class="co">#&gt;       lower     upper</span></span>
+<span id="cb14-9"><a href="#cb14-9" tabindex="-1"></a><span class="co">#&gt; 1 0.1531005 0.3481313</span></span>
+<span id="cb14-10"><a href="#cb14-10" tabindex="-1"></a><span class="co">#&gt; 2 0.1531005 0.3481313</span></span>
+<span id="cb14-11"><a href="#cb14-11" tabindex="-1"></a><span class="co">#&gt; 3 0.1551398 0.3537118</span></span></code></pre></div>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>

@@ -11,10 +11,16 @@ test_that("cSEM: basic mediation works", {
   "
 
   mod <- cSEM::csem(model, .data = na.omit(rmedsem::workout), .disattenuate = TRUE)
+  # with disattenuation, many bootstrap samples are inadmissible and dropped by cSEM
+  expect_warning(out <- rmedsem(mod, indep = "Attractive", med = "Appearance", dep = "Muscle"),
+                 "bootstrap samples .* could be used")
+  expect_lt(out$nboot, 0.9 * out$nboot.requested)
+  expect_equal(out$nboot.requested, 1000)
+  mod <- cSEM::csem(model, .data = na.omit(rmedsem::workout), .disattenuate = FALSE)
   out <- rmedsem(mod, indep = "Attractive", med = "Appearance", dep = "Muscle")
 
   expect_s3_class(out, "rmedsem")
-  expect_s3_class(out, "rmedsem_cSEM")
+  expect_identical(class(out), "rmedsem")
   expect_equal(out$package, "cSEM")
   expect_true(out$standardized)
 })
@@ -31,7 +37,7 @@ test_that("cSEM: indirect effect structure is correct", {
     Muscle ~ Appearance + Attractive
   "
 
-  mod <- cSEM::csem(model, .data = na.omit(rmedsem::workout), .disattenuate = TRUE)
+  mod <- cSEM::csem(model, .data = na.omit(rmedsem::workout), .disattenuate = FALSE)
   out <- rmedsem(mod, indep = "Attractive", med = "Appearance", dep = "Muscle")
 
   # Sobel and delta should have same coefficient
@@ -54,7 +60,7 @@ test_that("cSEM: effect sizes computed", {
     Muscle ~ Appearance + Attractive
   "
 
-  mod <- cSEM::csem(model, .data = na.omit(rmedsem::workout), .disattenuate = TRUE)
+  mod <- cSEM::csem(model, .data = na.omit(rmedsem::workout), .disattenuate = FALSE)
   out <- rmedsem(mod, indep = "Attractive", med = "Appearance", dep = "Muscle",
                  effect.size = c("RIT", "RID"))
 
@@ -76,7 +82,7 @@ test_that("cSEM: uses boot estimation method", {
     Muscle ~ Appearance + Attractive
   "
 
-  mod <- cSEM::csem(model, .data = na.omit(rmedsem::workout), .disattenuate = TRUE)
+  mod <- cSEM::csem(model, .data = na.omit(rmedsem::workout), .disattenuate = FALSE)
   out <- rmedsem(mod, indep = "Attractive", med = "Appearance", dep = "Muscle")
 
   expect_true("boot" %in% names(out))
@@ -125,4 +131,57 @@ test_that("cSEM: results are reproducible with set.seed() and seed", {
 
   expect_identical(run(seed = 7)$boot, run(seed = 7)$boot)
   expect_error(run(seed = -1), "'seed'")
+})
+
+test_that("cSEM: interaction terms in cSEM's notation (X.W)", {
+  skip_on_cran()
+  skip_if_not_installed("cSEM")
+  model <- "
+    OwnLook  =~ smv_attr_face + smv_attr_body + smv_sexy
+    SelfEst  =~ ses_satis + ses_qualities + ses_able_todo
+    MentWell =~ mwb_optimistic + mwb_useful + mwb_energy
+    smv =~ smv_kind + smv_caring + smv_understanding
+    SelfEst ~ OwnLook + smv + smv.OwnLook
+    MentWell ~ OwnLook + SelfEst + smv + smv.OwnLook
+  "
+  fit <- cSEM::csem(rmedsem::mchoice, model)
+  out <- rmedsem(fit, "OwnLook", "SelfEst", "MentWell", moderator = "smv",
+                 nbootstrap = 50, seed = 1)
+  # reference: cSEM's path estimates
+  pe <- cSEM::summarize(fit)$Estimates$Path_estimates
+  est <- setNames(pe$Estimate, pe$Name)
+  a3 <- est[["SelfEst ~ smv.OwnLook"]]
+  c3 <- est[["MentWell ~ smv.OwnLook"]]
+  b <- est[["MentWell ~ SelfEst"]]
+  m <- out$moderation
+  expect_equal(m$coefs$moi$coef, a3)
+  expect_equal(m$coefs$doi$coef, c3)
+  expect_equal(m$indirect.effect$coef, a3 * b)  # b3 = 0: IE(1) - IE(0) = a3 * b
+  expect_equal(m$total.effect$coef, a3 * b + c3)
+  # mediated moderation, with the interaction written in both orders
+  for (x in c("smv:OwnLook", "OwnLook:smv")) {
+    out <- rmedsem(fit, x, "SelfEst", "MentWell", nbootstrap = 50, seed = 1)
+    expect_equal(out$boot[["coef"]], a3 * b)
+    expect_equal(out$direct.effect[["coef"]], c3)
+  }
+})
+
+test_that("cSEM: its own arguments are not reported as unused", {
+  skip_on_cran()
+  skip_if_not_installed("cSEM")
+  fit <- cSEM::csem(rmedsem::mchoice, mchoice_simple)
+  expect_no_warning(rmedsem(fit, "OwnLook", "SelfEst", "MentWell", nbootstrap = 50, seed = 1))
+  expect_warning(out <- rmedsem(fit, "OwnLook", "SelfEst", "MentWell", nboot = 30,
+                                nbootstrap = 50, seed = 1),
+                 "'nboot' are not used")
+  expect_equal(out$nboot.requested, 50)
+})
+
+test_that("cSEM: inadmissible solutions give a warning", {
+  skip_on_cran()
+  skip_if_not_installed("cSEM")
+  fit <- cSEM::csem(rmedsem::mchoice, mchoice_simple)
+  expect_no_warning(med_check(fit))
+  local_mocked_bindings(verify = function(...) c("1" = FALSE, "2" = TRUE), .package = "cSEM")
+  expect_warning(med_check(fit), "inadmissible")
 })

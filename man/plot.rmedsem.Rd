@@ -33,10 +33,13 @@ Visualize the results of \code{\link[=rmedsem]{rmedsem()}}.
 \describe{
 \item{\code{plot_coef()}}{A coefficient plot of the indirect effect (for each
 estimation method), the direct effect and the total effect, with their
-confidence (or credible) intervals.}
-\item{\code{plot_effect()}}{A pie chart of the (absolute) indirect and direct
-effects, i.e., the proportion of the total effect that is mediated.
-Requires the effect sizes \code{"RIT"} and \code{"RID"}.}
+confidence (or credible) intervals. The subtitle gives the interval
+level and whether the effects are standardized.}
+\item{\code{plot_effect()}}{A bar chart of the indirect, direct and total
+effects (with their signs), with a caption describing the proportion
+of the total effect that is mediated (RIT) where it can be interpreted.
+Not available if the model has other paths from X to Y or an
+interaction of X and M.}
 }
 \code{plot()} calls \code{plot_coef()} (\code{type = "coef"}) or \code{plot_effect()}
 (\code{type = "effect"}).

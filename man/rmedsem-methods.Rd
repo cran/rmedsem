@@ -9,8 +9,6 @@
 \alias{nobs.rmedsem}
 \alias{as.data.frame.rmedsem}
 \alias{print.rmedsem}
-\alias{print.rmedsem_blavaan}
-\alias{print.rmedsem_modsem}
 \title{Methods for rmedsem Objects}
 \usage{
 \method{summary}{rmedsem}(object, ...)
@@ -25,11 +23,7 @@
 
 \method{as.data.frame}{rmedsem}(x, ...)
 
-\method{print}{rmedsem}(x, digits = 3, indent = 3, ...)
-
-\method{print}{rmedsem_blavaan}(x, digits = 3, indent = 3, ...)
-
-\method{print}{rmedsem_modsem}(x, digits = 3, indent = 3, ci_moderation = FALSE, ...)
+\method{print}{rmedsem}(x, digits = 3, indent = 3, ci_moderation = FALSE, ...)
 }
 \arguments{
 \item{object}{an \code{rmedsem} object}
@@ -43,9 +37,12 @@
 
 \item{method}{estimation method for the indirect effect, one of
 \code{object$est.methods} (e.g., \code{"sobel"}, \code{"delta"}, \code{"montc"}, \code{"boot"} or
-\code{"bayes"}); see section 'Extracting results' for the default}
+\code{"bayes"}); the long names \code{"montecarlo"}, \code{"bootstrap"} and
+\code{"posterior"} are accepted, too. See section 'Extracting results' for
+the default}
 
-\item{parm}{character vector; a subset of \code{c("indirect", "direct", "total")}}
+\item{parm}{character vector; a subset of the names of \code{coef(object)},
+e.g. \code{c("indirect", "direct", "total")}}
 
 \item{level}{the confidence level. The intervals are computed by
 \code{\link[=rmedsem]{rmedsem()}} (argument \code{ci.two.tailed}), so \code{level} can only be used to
@@ -54,7 +51,7 @@ check that the stored intervals have the requested level.}
 \item{indent}{an integer, the number of spaces to indent}
 
 \item{ci_moderation}{a logical, whether to print confidence intervals for
-the moderation effects (moderated mediation with \code{modsem} only)}
+the moderation effects (moderated mediation only)}
 }
 \value{
 \code{print()} returns \code{x} invisibly.
@@ -66,16 +63,27 @@ elements
 from \code{object}.}
 \item{\code{ci.type}}{type of the intervals: \code{"CI"} or, for \code{blavaan} models
 fitted with \code{hdi = TRUE}, \code{"HDI"}.}
-\item{\code{p.threshold}}{the p-value threshold (\code{NULL} for \code{blavaan} models).}
-\item{\code{effects}}{a data frame with columns \code{effect}, \code{method},
-\code{estimate}, \code{se}, \code{zval}, \code{pval}, \code{lower} and \code{upper}; \code{NA} where a
-quantity is not available. For \code{blavaan} models, \code{pval} is the
-posterior probability of the opposite sign.}
+\item{\code{p.threshold}}{the p-value threshold (\code{NULL} if the type of
+mediation was not classified, e.g. for \code{blavaan} models).}
+\item{\code{effects}}{a data frame with columns \code{effect} (\code{"indirect"},
+\code{"direct"}, \code{"total"} and, for moderated mediation, the moderation
+effects, see section 'Extracting results'), \code{method}, \code{estimate},
+\code{se}, \code{zval}, \code{pval}, \code{lower} and \code{upper}; \code{NA} where a quantity is
+not available. For Bayesian models, \code{se} is the posterior standard
+deviation, \code{pval} the posterior probability of the opposite sign,
+and the additional columns \code{pvpos} and \code{pvneg} are the posterior
+probabilities of a positive and a negative effect.}
+\item{\code{posterior}}{whether the results are posterior summaries.}
+\item{\code{moderator}}{the moderator, or \code{NULL}.}
 \item{\code{mediation}}{a list with elements \code{bk} and \code{zlc} giving the type
 of mediation (\code{NULL} if the approach was not requested). \code{bk} is one
-of \code{"none"}, \code{"complete"} or \code{"partial"}; \code{zlc} is one of
-\code{"indirect-only"}, \code{"direct-only"}, \code{"no-effect"}, \code{"complementary"}
-or \code{"competitive"}.}
+of \code{"none"}, \code{"complete"}, \code{"partial"} or \code{"indeterminate"}; \code{zlc} is
+one of \code{"indirect-only"}, \code{"direct-only"}, \code{"no-effect"},
+\code{"complementary"}, \code{"competitive"} or \code{"indeterminate"}. A type is
+indeterminate if a test needed for the decision is not available
+(e.g. a missing p-value).}
+\item{\code{indeterminate}}{descriptions of the missing tests for
+indeterminate types.}
 \item{\code{zlc.method}}{the estimation method used for the Zhao, Lynch &
 Chen approach.}
 \item{\code{effect.size}}{a named numeric vector with the requested effect
@@ -83,10 +91,18 @@ sizes (\code{RIT}, \code{RID}, \code{upsilon} (adjusted) and \code{upsilon.unadj
 \item{\code{effect.size.problems}}{a named character vector with an entry for
 each of \code{RIT} and \code{RID} that should not be interpreted (see
 \link{effect-sizes}), describing the reason; empty if there is none.}
+\item{\code{effect.size.notes}}{a named character vector with an entry for \code{RIT}
+if the size of the standardized total effect could not be checked;
+otherwise empty.}
+\item{\code{other.routes}}{directed paths from X to Y other than X -> Y and
+X -> M -> Y, which the total effect does not contain (at most 100).}
+\item{\code{xm.interaction}}{names of the interaction terms of X and M on Y,
+which the effects ignore.}
 }
 
 \code{coef()} returns a named numeric vector with elements \code{indirect},
-\code{direct} and \code{total}.
+\code{direct} and \code{total} and, for moderated mediation, the moderation
+effects.
 
 \code{confint()} returns a matrix with one row per effect and columns giving
 the lower and upper limits, labelled by their probabilities (e.g.,
@@ -96,7 +112,8 @@ and \code{"upper"}.
 \code{nobs()} returns an integer.
 
 \code{as.data.frame()} returns a data frame with one row per estimation method
-of the indirect effect and columns \code{package}, \code{method} and the estimates
+of the indirect effect (and, for moderated mediation, one row per
+moderation effect) and columns \code{package}, \code{effect}, \code{method} and the estimates
 stored for that method (\code{coef}, \code{se}, \code{zval}, \code{pval}, \code{lower} and \code{upper};
 \code{blavaan} results additionally contain the posterior probabilities \code{pvpos}
 and \code{pvneg} and the evidence ratios \code{ERpos} and \code{ERneg}).
@@ -109,9 +126,9 @@ Print, summarize and extract the results of \code{\link[=rmedsem]{rmedsem()}}.
 \code{print()} gives a detailed, step-by-step description of the results: a
 table of the tests of the indirect effect (one column per estimation
 method), the steps and conclusions of the Baron and Kenny and/or Zhao,
-Lynch & Chen approaches, and the effect sizes. For \code{blavaan} models, the
-table reports posterior summaries instead; for moderated mediation with
-\code{modsem}, the moderation effects are printed in addition.
+Lynch & Chen approaches, and the effect sizes. For posterior summaries
+(\code{blavaan}), the table reports posterior summaries instead; for moderated
+mediation, the moderation effects are printed in addition.
 
 \code{summary()} collects the same results in compact form: a table of the
 indirect (for each estimation method), direct and total effects, the type
@@ -124,22 +141,19 @@ of mediation, and the effect sizes.
 \code{confint()} their confidence (or, for \code{blavaan} models, credible)
 intervals, and \code{nobs()} the number of observations. \code{as.data.frame()}
 returns the estimates of the indirect effect for all estimation methods.
+For moderated mediation, all of them also contain the moderation effects
+(\code{indirect.moderation}, IE(1) - IE(0); \code{indirect.slope}, if both a and b
+are moderated; \code{direct.moderation}, if the direct path is moderated; and
+\code{total.moderation}), tested with the method in \code{object$effect.method}.
 
 The indirect effect is estimated with several methods (see
 \code{object$est.methods}), which all give the same point estimate but
 different standard errors and intervals. By default, \code{coef()} and
 \code{confint()} use the method that also underlies the Zhao, Lynch & Chen
-approach: \code{"montc"} (Monte-Carlo) for \code{lavaan} and \code{modsem}, \code{"boot"}
-(bootstrap) for \code{cSEM} and \code{"bayes"} for \code{blavaan}.
-}
-
-\section{Extending the printed output}{
-
-\code{print.rmedsem()} handles all backends that provide the elements described
-in section 'Adding a backend' of \code{\link[=rmedsem]{rmedsem()}}. Backends that need a
-different output provide a method for their subclass, either replacing
-the default output (\code{print.rmedsem_blavaan()}) or extending it with
-\code{\link[=NextMethod]{NextMethod()}} (\code{print.rmedsem_modsem()}).
+approach (\code{object$zlc.method}, argument \code{primary} of \code{\link[=rmedsem]{rmedsem()}}): by
+default \code{"montc"} (Monte-Carlo) for
+\code{lavaan} and \code{modsem}, \code{"boot"} (bootstrap) for \code{cSEM}, \code{plssem} and
+\code{lavaan} models fitted with bootstrap, and \code{"bayes"} for \code{blavaan}.
 }
 
 \examples{
